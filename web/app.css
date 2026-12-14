@@ -70,7 +70,7 @@ aside label.opt .n { margin-left: auto; color: var(--muted); }
 aside input[type=checkbox] { margin: 0; accent-color: var(--ink); }
 aside input[type=text], aside input[type=date] { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 3px; background: #fff; }
 aside input:focus, .drawer select:focus, .drawer textarea:focus, .drawer input:focus { outline: 2px solid var(--aqua); outline-offset: -1px; }
-aside .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+aside .row2 { display: grid; grid-template-columns: 1fr; gap: 6px; }
 aside .reset { margin-top: 20px; width: 100%; }
 
 .content { min-width: 0; padding: 14px 24px 40px; }
@@ -86,12 +86,12 @@ table { border-collapse: collapse; width: 100%; }
 th {
   position: sticky; top: 0; z-index: 2; background: var(--alt); color: var(--ink); text-align: left;
   font: 700 11.5px var(--cond); text-transform: uppercase; letter-spacing: .5px;
-  padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; cursor: pointer; user-select: none;
+  padding: 8px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; cursor: pointer; user-select: none;
 }
 th.num, td.num { text-align: right; }
 th[data-dir="asc"]::after { content: " \2191"; color: var(--aqua-ink); }
 th[data-dir="desc"]::after { content: " \2193"; color: var(--aqua-ink); }
-td { padding: 6px 10px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
+td { padding: 6px 8px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; max-width: 210px; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
 td .l2 { display: block; color: var(--muted); font-size: 12px; }
 tbody tr { cursor: pointer; }
 tbody tr:hover td { background: var(--bg); }
@@ -100,6 +100,7 @@ tbody tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--aqua); }
 .who { color: var(--ink); font-weight: 500; }
 .muted { color: var(--muted); }
 .grade { display: inline-block; width: 22px; line-height: 20px; text-align: center; border-radius: 2px; font: 700 12px/20px var(--cond); }
+.sc { margin-left: 6px; font-variant-numeric: tabular-nums; color: var(--text); }
 .g-A { background: var(--ink); color: #fff; }
 .g-B { background: var(--aqua-ink); color: #fff; }
 .g-C { background: var(--sand); color: var(--ink); }

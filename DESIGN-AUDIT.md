@@ -17,7 +17,7 @@ Baseline: the earlier lead dashboards in this series (navy stat band, red upperc
 | 11 | Sort arrows are plain text arrows in dark aqua; no icon font | Icons beside text labels add noise; the arrow alone carries the state |
 | 12 | No emoji, and no icons next to any label, tab, button or section title | Text labels are clearer and avoid the decorative-icon look |
 | 13 | Cards removed: filters, figures and detail sections are plain regions divided by 1 px lines | Card stacks with border plus shadow are a generic pattern and waste space |
-| 14 | Two-line cells (name over case number, address over area, attorney over phone) | Shows more facts per row without widening the table: realistic data density |
+| 14 | Two-line cells (name over case number, address over area, value over tax-bill city, attorney over phone) | Shows more facts per row without widening the table: realistic data density |
 | 15 | Row height about 40 px with 12-13 px type and tabular figures | Dense enough to scan 30-60 estates at once; numbers align in columns |
 | 16 | Grade chips are small square badges: A ink, B dark aqua, C sand, D outline | Distinct, brand-colored and printable; no pill-shaped gradient badges |
 | 17 | Drawer header is white with an ink title, not a colored band | Keeps the panel calm; the estate name is the heading, not the color |
@@ -26,3 +26,6 @@ Baseline: the earlier lead dashboards in this series (navy stat band, red upperc
 | 20 | Password page matches: white panel with a hairline border, the logo, ink button, aqua focus ring | Same system on every screen; no glowing gradient login card |
 | 21 | Focus states are a 2 px aqua outline on inputs | Visible keyboard focus in the brand color, without glow effects |
 | 22 | Print stylesheet hides navigation and filters | Lists print cleanly for mailing and phone sessions |
+| 23 | Grade chip and score share one column; appraised value and tax-bill city share another | Two fewer columns, so the attorney phone and source link stay visible at laptop widths |
+| 24 | Date-range inputs stacked in the filter rail instead of side by side | Two date fields did not fit the 230 px rail and spilled into the table |
+| 25 | All grades shown by default, sorted by grade then score | Only 2 of 23 estates tie to a beach parcel this month; hiding grade D left the main list nearly empty |

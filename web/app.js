@@ -45,23 +45,21 @@
 
   // ------------------------------------------------------------ columns
   const COLS = [
-    { k: 'grade', t: 'Grade', v: (l) => l.score, r: (l) => `<span class="grade g-${l.grade}" title="Score ${l.score}">${l.grade}</span>` },
-    { k: 'score', t: 'Score', num: 1, v: (l) => l.score },
+    { k: 'grade', t: 'Grade', v: (l) => l.score, r: (l) => `<span class="grade g-${l.grade}">${l.grade}</span> <span class="sc">${l.score}</span>` },
     { k: 'opened', t: 'Opened', v: (l) => l.opened, r: (l) => `${short(l.opened)}<span class="l2">${esc(l.openedBasis)}</span>` },
     { k: 'decedent', t: 'Estate of', v: (l) => l.decedent, r: (l) => `<span class="who">${esc(l.decedent)}</span><span class="l2">Case ${esc(l.caseNo)} &middot; ${esc(l.kindShort)}</span>` },
     { k: 'site', t: 'Beach property', v: (l) => (l.property ? l.property.site : ''), r: (l) => (l.property ? `${esc(title(l.property.site) || 'No street address')}<span class="l2">${esc(l.property.area)}${l.propertyType ? ' &middot; ' + esc(l.propertyType) : ''}${l.matches.length > 1 ? ' &middot; ' + l.matches.length + ' parcels' : ''}</span>` : '<span class="muted">None found</span>') },
-    { k: 'value', t: 'Appraised', num: 1, v: (l) => (l.property && l.property.value) || 0, r: (l) => money(l.property && l.property.value) },
-    { k: 'mail', t: 'Tax bill mails to', v: (l) => (l.property ? l.property.mailState + l.property.mailCity : ''), r: (l) => (l.property ? `${esc(title(l.property.mailCity))}, ${esc(l.property.mailState)}${l.ownerOutOfState ? ' <span class="tag">out of state</span>' : ''}` : '') },
+    { k: 'value', t: 'Appraised / tax bill', num: 1, v: (l) => (l.property && l.property.value) || 0, r: (l) => (l.property ? `${money(l.property.value)}<span class="l2">${esc(title(l.property.mailCity))}, ${esc(l.property.mailState)}${l.ownerOutOfState ? ' <span class="tag">out of state</span>' : ''}</span>` : '') },
     { k: 'rep', t: 'Personal rep / petitioner', v: (l) => l.reps.join(', '), r: (l) => (l.reps.length ? `${esc(l.reps[0])}${l.reps.length > 1 ? ` <span class="muted">+${l.reps.length - 1}</span>` : ''}<span class="l2">${esc(l.petitionerRelation ? l.petitionerRelation + ' of decedent' : l.repRole)}</span>` : '<span class="muted">Not named</span>') },
     { k: 'atty', t: 'Estate attorney', v: (l) => (l.attorney && l.attorney.name) || '', r: (l) => (l.attorney && l.attorney.name ? `${esc(l.attorney.name)}<span class="l2">${esc(l.attorney.phone || l.attorney.city || '')}</span>` : '<span class="muted">None listed</span>') },
-    { k: 'src', t: 'Source', v: (l) => l.src.date || '', r: (l) => `<a href="${esc(pdfLink(l.src))}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(l.src.paper || '')}</a><span class="l2">${short(l.src.date)}${l.src.page ? ', p. ' + l.src.page : ''}</span>` },
+    { k: 'src', t: 'Source', v: (l) => l.src.date || '', r: (l) => `<a href="${esc(pdfLink(l.src))}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc((l.src.paper || '').replace(/^The /, ''))}</a><span class="l2">${short(l.src.date)}${l.src.page ? ', p. ' + l.src.page : ''}</span>` },
     { k: 'status', t: 'Status', v: (l) => statusOf(l), r: (l) => (statusOf(l) === 'New' ? '<span class="muted">New</span>' : `<span class="status">${esc(statusOf(l))}</span>`) },
   ];
   const pdfLink = (s) => (s && s.pdf ? encodeURI(s.pdf) + (s.page ? '#page=' + s.page : '') : '#');
 
   // ------------------------------------------------------------ filters
   const GROUPS = {
-    grade: { el: 'f-grade', key: (l) => l.grade, order: ['A', 'B', 'C', 'D'], label: { A: 'A  (70+)', B: 'B  (55-69)', C: 'C  (40-54)', D: 'D  (no beach parcel)' }, def: ['A', 'B', 'C'] },
+    grade: { el: 'f-grade', key: (l) => l.grade, order: ['A', 'B', 'C', 'D'], label: { A: 'A  (70+)', B: 'B  (55-69)', C: 'C  (40-54)', D: 'D  (no beach parcel)' } },
     area: { el: 'f-area', key: (l) => l.area, order: ['Orange Beach', 'Gulf Shores', 'Fort Morgan', 'Foley / Elberta', 'No parcel found'] },
     kind: { el: 'f-kind', key: (l) => l.kindShort, order: ['Letters testamentary', 'Letters of administration', 'Ancillary letters', 'Will petition', 'Small estate', 'Settlement'] },
     mail: { el: 'f-mail', key: (l) => l.mailKind, order: ['Out of state', 'Elsewhere in Alabama', 'At the property', 'No parcel'] },
@@ -93,7 +91,7 @@
   }
 
   // ------------------------------------------------------------ table
-  let sort = { k: 'score', dir: 'desc' };
+  let sort = { k: 'grade', dir: 'desc' };
   let view = [];
   let selected = null;
   function compute() {
