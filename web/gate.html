@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Probate Lead Desk | Everything Beach</title>
+<link rel="icon" href="logo.png">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #fafbfd; font: 14px/1.45 Roboto, Arial, sans-serif; color: #3d4150; }
+  form { width: min(360px, 92vw); background: #fff; border: 1px solid #d6d9dd; padding: 28px 28px 24px; }
+  img { height: 44px; width: auto; display: block; margin-bottom: 20px; }
+  h1 { margin: 0 0 4px; font: 700 20px "Roboto Condensed", "Arial Narrow", Arial, sans-serif; color: #1e2132; }
+  p { margin: 0 0 18px; color: #6b6f7b; font-size: 13px; }
+  label { display: block; font-size: 12.5px; color: #1e2132; margin-bottom: 6px; }
+  input { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #d6d9dd; border-radius: 3px; font: inherit; }
+  input:focus { outline: 2px solid #20bbdc; outline-offset: -1px; }
+  button { margin-top: 14px; width: 100%; padding: 11px; border: 1px solid #1e2132; border-radius: 3px; background: #1e2132; color: #fff; font: 500 13.5px Roboto, Arial, sans-serif; cursor: pointer; }
+  button:hover { background: #33374a; }
+  button:disabled { opacity: .6; }
+  .err { color: #b42318; font-size: 12.5px; min-height: 18px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<form id="f" autocomplete="off">
+  <img src="logo.png" alt="Everything Beach">
+  <h1>Probate Lead Desk</h1>
+  <p>Internal tool. Enter the access password.</p>
+  <label for="pw">Password</label>
+  <input id="pw" type="password" autofocus required>
+  <button id="go">Open dashboard</button>
+  <div class="err" id="err" role="alert"></div>
+</form>
+<script>
+(function () {
+  var P = __PAYLOAD__;
+  var K = 'eb-gate-pw';
+  var dec = function (s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); };
+  async function open(pw) {
+    var enc = new TextEncoder();
+    var base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveKey']);
+    var key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: dec(P.s), iterations: P.n, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    var plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: dec(P.i) }, key, dec(P.c));
+    var stream = new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return await new Response(stream).text();
+  }
+  function show(html) { document.open(); document.write(html); document.close(); }
+  var saved = sessionStorage.getItem(K);
+  if (saved) open(saved).then(show).catch(function () { sessionStorage.removeItem(K); });
+  document.getElementById('f').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var pw = document.getElementById('pw').value, btn = document.getElementById('go');
+    btn.disabled = true; btn.textContent = 'Checking...';
+    open(pw).then(function (html) { sessionStorage.setItem(K, pw); show(html); })
+      .catch(function () { document.getElementById('err').textContent = 'Wrong password.'; btn.disabled = false; btn.textContent = 'Open dashboard'; });
+  });
+})();
+</script>
+</body>
+</html>

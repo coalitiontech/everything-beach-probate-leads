@@ -1,0 +1,7 @@
+# Plaintext lead data and source caches never leave this machine.
+data/
+.cache/
+.venv/
+__pycache__/
+.DS_Store
+.claude/

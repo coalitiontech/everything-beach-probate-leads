@@ -1,0 +1,11 @@
+{
+  "name": "everything-beach-probate-leads",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Probate lead dashboard for Everything Beach: Baldwin County estates matched to Gulf Shores and Orange Beach property records.",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  }
+}

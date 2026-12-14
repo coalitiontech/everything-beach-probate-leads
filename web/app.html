@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Probate Lead Desk | Everything Beach</title>
+<link rel="icon" href="logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>/*__CSS__*/</style>
+</head>
+<body>
+<div class="top">
+  <img src="logo.png" alt="Everything Beach">
+  <div class="title">
+    <h1>Probate Lead Desk</h1>
+    <div class="sub">Baldwin County estates opened in the last 30 days, matched to Gulf Shores and Orange Beach property records</div>
+  </div>
+  <div class="actions">
+    <div class="asof" id="asof"></div>
+  </div>
+</div>
+
+<nav class="tabs" id="tabs">
+  <a href="#leads" data-tab="leads">Leads</a>
+  <a href="#sources" data-tab="sources">Sources</a>
+  <a href="#scoring" data-tab="scoring">Scoring</a>
+</nav>
+
+<div id="view-leads">
+  <div class="figs" id="figs"></div>
+  <div class="main">
+    <aside id="filters">
+      <h3>Search</h3>
+      <input type="text" id="q" placeholder="Name, address, case no.">
+      <h3>Grade</h3>
+      <div id="f-grade"></div>
+      <h3>Property</h3>
+      <div id="f-area"></div>
+      <h3>Estate type</h3>
+      <div id="f-kind"></div>
+      <h3>Owner mails tax bill</h3>
+      <div id="f-mail"></div>
+      <h3>Opened</h3>
+      <div class="row2"><input type="date" id="dfrom" aria-label="Opened from"><input type="date" id="dto" aria-label="Opened to"></div>
+      <h3>Outreach status</h3>
+      <div id="f-status"></div>
+      <button class="btn ghost reset" id="reset">Reset filters</button>
+    </aside>
+    <div class="content">
+      <div id="notes"></div>
+      <div class="bar">
+        <div class="count" id="count"></div>
+        <div class="exports">
+          <button class="btn ghost" id="mail" title="Personal representative c/o attorney, plus the decedent's tax mailing address">Mailing list (CSV)</button>
+          <button class="btn" id="csv">Export leads (CSV)</button>
+        </div>
+      </div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr id="head"></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="doc" id="view-sources" hidden></div>
+<div class="doc" id="view-scoring" hidden></div>
+
+<div class="footer" id="footer"></div>
+<div class="drawer" id="drawer" aria-hidden="true"></div>
+
+<script>window.__DATA__ = /*__DATA__*/null;</script>
+<script>/*__APP__*/</script>
+</body>
+</html>
