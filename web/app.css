@@ -91,7 +91,7 @@ th {
 th.num, td.num { text-align: right; }
 th[data-dir="asc"]::after { content: " \2191"; color: var(--aqua-ink); }
 th[data-dir="desc"]::after { content: " \2193"; color: var(--aqua-ink); }
-td { padding: 6px 8px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; max-width: 210px; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
+td { padding: 6px 8px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
 td .l2 { display: block; color: var(--muted); font-size: 12px; }
 tbody tr { cursor: pointer; }
 tbody tr:hover td { background: var(--bg); }

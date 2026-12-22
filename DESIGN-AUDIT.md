@@ -28,4 +28,10 @@ Baseline: the earlier lead dashboards in this series (navy stat band, red upperc
 | 22 | Print stylesheet hides navigation and filters | Lists print cleanly for mailing and phone sessions |
 | 23 | Grade chip and score share one column; appraised value and tax-bill city share another | Two fewer columns, so the attorney phone and source link stay visible at laptop widths |
 | 24 | Date-range inputs stacked in the filter rail instead of side by side | Two date fields did not fit the 230 px rail and spilled into the table |
-| 25 | All grades shown by default, sorted by grade then score | Only 2 of 23 estates tie to a beach parcel this month; hiding grade D left the main list nearly empty |
+| 25 | All grades shown by default, sorted by grade then score | Few leads tie to a beach parcel in any month; hiding grade D would leave the main list nearly empty |
+| 26 | One list for estates and foreclosures, with Lead type as the first filter | The client works one queue each morning; two tabs would hide the best lead of the other kind |
+| 27 | Opened date and sale date share one column, each with its own second line | The date that matters differs by lead type, and a separate sale column would be empty on half the rows |
+| 28 | Days to a sale are counted when the page opens, not when it is built | A countdown baked into a snapshot is wrong the next day; the grade follows it, so a sale that is today cannot sit among the best leads |
+| 29 | Figures row gives foreclosures in the beach towns beside the county total | The county total alone would oversell how many are in the client's market |
+| 30 | Foreclosure records open on the sale date and use "Property Owner" instead of a name | The deadline decides whether a lead is workable, and a living person in financial trouble should not be named on a list |
+| 31 | No red or warning colors on foreclosure rows | The page is a working list about someone's home; plain text carries the urgency |

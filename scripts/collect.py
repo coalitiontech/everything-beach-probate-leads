@@ -1,15 +1,17 @@
-"""Build data/leads.json: Baldwin County probate estates opened in the last 30
-days, matched to Gulf Shores / Orange Beach parcels and scored.
+"""Build data/leads.json: Baldwin County probate estates and foreclosure sale
+notices, matched to Gulf Shores / Orange Beach parcels and scored.
 
 Inputs
   config/editions.json  newspaper e-edition PDFs (Gulf Coast Media) to read
   data/parcels.json     parcel owner snapshot (scripts/fetch_parcels.py)
 
-Run:  python3 scripts/collect.py [--as-of YYYY-MM-DD]
+Run:  python scripts/collect.py [--from YYYY-MM-DD] [--as-of YYYY-MM-DD]
 Needs: pypdf  (pip install pypdf)
 """
 import argparse, datetime as dt, hashlib, json, re, sys, urllib.parse, urllib.request
 from pathlib import Path
+
+import foreclosures as fc
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / ".cache"
@@ -27,7 +29,7 @@ def pdf_text(url):
     key = hashlib.sha1(url.encode()).hexdigest()[:16]
     txt = CACHE / f"{key}.txt"
     if txt.exists():
-        return txt.read_text()
+        return txt.read_text(encoding="utf-8")
     pdf = CACHE / f"{key}.pdf"
     if not pdf.exists():
         print("  download", url)
@@ -39,7 +41,7 @@ def pdf_text(url):
     reader = pypdf.PdfReader(str(pdf))
     pages = [(p.extract_text() or "") for p in reader.pages]
     out = "".join(f"\n<<<PAGE {i + 1}>>>\n{t}" for i, t in enumerate(pages))
-    txt.write_text(out)
+    txt.write_text(out, encoding="utf-8", newline="\n")
     return out
 
 
@@ -240,7 +242,7 @@ def parse_notices(text, edition):
                 n["petitioners"] = split_names(pe.group(1))
             to = re.search(r"\bTo:\s+(.+?)\s+(?:You will|Please|Take notice)", body)
             if to:
-                n["notified"] = split_names(to.group(1))
+                n["notified"] = [x for x in split_names(re.sub(r"^any\s+(?:and|&)\s+all\b.*", "", to.group(1), flags=re.I)) if x.lower() != "deceased"]
             hd = re.search(r"on the\s+" + DAY_OF.pattern, body[body.lower().find("appear"):] if "appear" in low else "", re.I)
             if hd:
                 n["hearing"] = iso_day(hd)
@@ -377,20 +379,20 @@ def area_of(lon, lat, community=None):
 
 
 def load_parcels():
-    d = json.loads((ROOT / "data" / "parcels.json").read_text())
+    d = json.loads((ROOT / "data" / "parcels.json").read_text(encoding="utf-8"))
     rows = []
     for r in d["gulf_shores"]:
         if not r.get("Name"):
             continue
         rows.append({
-            "layer": "Gulf Shores parcels (city GIS, Dec 2026 roll)",
+            "layer": "Gulf Shores parcels (city GIS, 2026 roll)", "lot": (r.get("SubLot") or "").strip(),
             "pin": r["PIN"], "pid": r["PID"], "owner": r["Name"].strip(),
             "mail": [x.strip() for x in (r["Address1"], r["Address2"], r["Address3"]) if x and x.strip()],
             "mailCity": (r["City"] or "").strip(), "mailState": (r["State"] or "").strip(), "mailZip": (r["Zip1"] or "").strip(),
             "site": (r["FULL_ADDRE"] or "").strip(), "area": area_of(r["_lon"], r["_lat"], r.get("COMMUNITY")),
             "subdivision": (r["SubName"] or "").strip(), "value": r["TotTrueVal"], "acres": r["TotAcres"],
             "homestead": None, "flood": (r["Flood_Zones_Comb"] or "").split(" ")[0] or None,
-            "prevOwner": (r["PreviousOw"] or "").strip(), "lon": r["_lon"], "lat": r["_lat"], "legal": "",
+            "prevOwner": (r["PreviousOw"] or "").strip(), "lon": r["_lon"], "lat": r["_lat"], "legal": re.sub(r"\s+", " ", r.get("LGL0070001") or "").strip()[:600],
         })
     for r in d["orange_beach"]:
         if not r.get("Owner"):
@@ -398,7 +400,7 @@ def load_parcels():
         site = f"{r['SitusAddNu'] or ''} {r['SitusAddNa'] or ''}".strip()
         site = "" if site.startswith("0 ") or site == "0" else site
         rows.append({
-            "layer": "Orange Beach parcels (city GIS, Dec 2023 roll)",
+            "layer": "Orange Beach parcels (city GIS, Dec 2023 roll)", "lot": (r.get("SubLot") or "").strip(),
             "pin": r["PIN"], "pid": r["PID"], "owner": r["Owner"].strip(),
             "mail": [x.strip() for x in (r["MailAdd1"], r["MailAdd2"], r["MailAdd3"]) if x and x.strip()],
             "mailCity": (r["MailCity"] or "").strip(), "mailState": (r["MailState"] or "").strip(), "mailZip": (r["MailZip1"] or "").strip(),
@@ -406,7 +408,7 @@ def load_parcels():
             "subdivision": (r["Subdivisio"] or "").strip(), "value": r["TTV"], "acres": r["CalcAcres"] or r["DeededAcre"],
             "homestead": (r["exemption"] or "").strip() or None, "flood": None,
             "prevOwner": (r["PreviousOw"] or "").strip(), "lon": r["_lon"], "lat": r["_lat"],
-            "legal": re.sub(r"\s+", " ", r["LegalDescr"] or "").strip()[:200],
+            "legal": re.sub(r"\s+", " ", r["LegalDescr"] or "").strip()[:600],
             "improvements": (r["ImpDescrip"] or "").strip(" ,"),
         })
     # the layers overlap: keep the newer Gulf Shores row when a PIN is in both
@@ -469,7 +471,7 @@ def match(person, parcels, idx):
                 if pm and mi and mi[0] != pm[0]:
                     continue                       # different middle initial: a different person
                 if person["middle"] and mids and len(person["middle"][0]) > 1 and len(mids[0]) > 1 and mids[0] != person["middle"][0]:
-                    continue                       # different full middle name (Dalton vs Dallas)
+                    continue                       # different full middle name
                 best = "Exact" if (pm and mi and mi[0] == pm[0]) or (not pm and not mi) else (best or "Name")
             elif len(first) == 1 and first == person["first"][0] and pm and mi and mi[0] == pm[0]:
                 best = best or "Initial"
@@ -480,9 +482,152 @@ def match(person, parcels, idx):
     return hits
 
 
+# ---------------------------------------------------------------- foreclosure notice -> parcel
+CORE = ("Orange Beach", "Gulf Shores", "Fort Morgan")
+PLAIN = {"SUBDIVISION", "SUB", "SUBD", "PHASE", "PH", "UNIT", "THE", "CONDOMINIUM", "CONDO", "CONDOMINIUMS", "OF", "A", "AN", "AND", "RESUB",
+         "RESUBDIVISION", "RE", "LOT", "PLAT", "NO", "PAGE", "DEED", "DATE", "BOOK", "DIV", "DIVISION", "AT", "ONE", "TWO", "THREE", "FOUR", "FIVE"}
+STREET = {"ROAD": "RD", "DRIVE": "DR", "STREET": "ST", "AVENUE": "AVE", "BOULEVARD": "BLVD", "LANE": "LN", "COURT": "CT", "CIRCLE": "CIR",
+          "HIGHWAY": "HWY", "BEACH": "BCH", "EAST": "E", "WEST": "W", "NORTH": "N", "SOUTH": "S", "COVE": "CV", "FORT": "FT"}
+WORDNUM = {"ONE": "1", "TWO": "2", "THREE": "3", "FOUR": "4", "FIVE": "5", "SIX": "6", "SEVEN": "7", "EIGHT": "8", "NINE": "9", "TEN": "10",
+           "I": "1", "II": "2", "III": "3", "IV": "4", "V": "5"}
+
+
+def norm_lot(x):
+    return re.sub(r"[^A-Z0-9]", "", (x or "").upper()).lstrip("0")
+
+
+def lot_and_name(legal):
+    """'Lot 7, Sample Dunes, Phase One, as recorded...' -> ('7', {'SAMPLE','DUNES'}, '1')"""
+    t = re.sub(r"(?<=[A-Z])- (?=[A-Z])", "", (legal or "").upper())
+    m = re.search(r"\b(LOT|UNIT)\s+(?:NO\.?\s*)?(\d+[A-Z]\d+|[A-Z]?-?\d+(?:-?[A-Z])?|[A-Z](?=\b))\b[,.]?\s*(?:OF\s+)?(.{3,140})", t)
+    if not m:
+        return None, set(), None
+    name = re.split(r",?\s+(?:ACCORDING|AS\s+(?:PER|SHOWN|RECORDED)|A\s+(?:CONDO|SUBDIV|RESUB|MAP)|RECORDED|PER\s+PLAT|TOGETHER|DATED)", m.group(3))[0]
+    ph = re.search(r"\b(?:PHASE|PH|UNIT)\s+([A-Z0-9]+)", name)
+    phase = WORDNUM.get(ph.group(1), ph.group(1)) if ph else None
+    words = {w for w in toks(name.split(" PHASE ")[0].split(", UNIT")[0]) if w not in PLAIN and len(w) > 1}
+    return norm_lot(m.group(2)), words, phase
+
+
+def street_key(s):
+    t = [STREET.get(x, x) for x in toks(s)]
+    return (t[0], [x for x in t[1:] if x not in ("RD", "DR", "ST", "AVE", "BLVD", "LN", "CT", "CIR", "HWY")][:2]) if len(t) >= 2 and t[0].isdigit() else None
+
+
+def owner_is(borrower, owner):
+    """Every check is on names already in public records, done here so no name reaches the page."""
+    b = [x for x in toks(borrower) if x not in NOISE and x not in SUFFIX and len(x) > 2]
+    o = set(toks(owner)) - NOISE
+    return len([x for x in set(b) if x in o]) >= 2
+
+
+def match_foreclosure(r, parcels):
+    """(basis, parcel). Basis: Parcel number, Lot or unit, Address, or Building (unit not resolved)."""
+    if FAR.search(" ".join([r.get("address") or "", r.get("legal") or ""])):
+        return None, None      # the parcel layers hold nothing that far north
+    if r.get("pin"):
+        hit = [p for p in parcels if str(p["pin"]) == r["pin"]]
+        if len(hit) == 1:
+            return "Parcel number", hit[0]
+    if r.get("taxId"):
+        # The roll writes the county code 05 in front of the number; the notices leave it off.
+        d = re.sub(r"\D", "", r["taxId"])
+        hit = [p for p in parcels if re.sub(r"\D", "", str(p["pid"] or "")).startswith((d, "05" + d)) and len(d) >= 14]
+        if len(hit) == 1:
+            return "Parcel number", hit[0]
+    lot, words, phase = lot_and_name(r.get("legal"))
+    adr = street_key(r.get("address"))
+    unit = re.search(r"(?:UNIT|APT|#|,)\s*#?\s*([A-Z]?-?\d+[A-Z]?|\d+-?[A-Z])\s*,", (r.get("address") or "").upper())
+    lot = lot or (norm_lot(unit.group(1)) if unit else None)
+
+    def same_sub(p):
+        """Every word of the notice's subdivision. A one-word name ('The Village') has to be the whole name."""
+        have = set(toks(p["subdivision"]))
+        return words <= have and (len(words) > 1 or not {w for w in have - words if w not in PLAIN and not re.fullmatch(r"\d+[A-Z]?|[A-Z]", w)})
+
+    in_sub = [p for p in parcels if same_sub(p)] if words else []
+
+    def at_lot(ps):
+        return [p for p in ps if lot and (norm_lot(p["lot"]) == lot if p["lot"] else re.search(rf"\b(?:LOT|UNIT|UN)\s*(?:NO\.?\s*)?0*{re.escape(lot)}\b", re.sub(r"-", "", p["legal"].upper())))]
+
+    def narrow(ps):
+        """Several lots share a number across phases: the street number, then the owner, then the phase decide."""
+        for test in (lambda p: adr and street_key(p["site"]) and street_key(p["site"])[0] == adr[0],
+                     lambda p: owner_is(r["_who"], p["owner"]),
+                     lambda p: phase and re.search(rf"\bPH(?:ASE)?\s*0*{phase}\b", " ".join(WORDNUM.get(w, w) for w in toks(p["subdivision"])))):
+            if len(ps) > 1:
+                ps = [p for p in ps if test(p)] or ps
+        return ps
+
+    def agrees(p):
+        """A lot number alone is weak: the street number must not contradict it, unless the owner is the borrower."""
+        k = street_key(p["site"])
+        return owner_is(r["_who"], p["owner"]) or not (adr and k and k[0] != "0") or k[0] == adr[0]
+
+    hit = [p for p in narrow(at_lot(in_sub)) if agrees(p)]
+    if len(hit) == 1:
+        return "Lot or unit", hit[0]
+    same = []
+    if adr:
+        same = [p for p in parcels if street_key(p["site"]) and street_key(p["site"])[0] == adr[0] and (set(street_key(p["site"])[1]) & set(adr[1])) - set("NSEW")]
+        if len(same) == 1 and "CONDO" not in same[0]["subdivision"].upper():
+            return "Address", same[0]
+        hit = narrow(at_lot(same)) if same else []
+        if len(hit) == 1:
+            return "Lot or unit", hit[0]
+    in_sub = same or in_sub
+    own = [p for p in in_sub if owner_is(r["_who"], p["owner"])]
+    if len(own) == 1:
+        return "Owner within the building", own[0]
+    condo = [p for p in in_sub if "CONDO" in p["subdivision"].upper()]
+    if condo:
+        return "Building", condo[0]
+    return None, None
+
+
+FAR = re.compile(r"\b(?:Bay Minette|Spanish Fort|Fairhope|Daphne|Loxley|Robertsdale|Silverhill|Stockton|Point Clear),?\s+(?:AL|Alabama)\b", re.I)
+TOWN_ZIP = {"36542": "Gulf Shores", "36561": "Orange Beach"}
+
+
+def foreclosure_lead(r, parcels, as_of):
+    basis, p = match_foreclosure(r, parcels)
+    text = " ".join([r.get("address") or "", r.get("legal") or ""])
+    town = re.search(r",?\s*(Bay Minette|Gulf Shores|Orange Beach|Spanish Fort|Foley|Fairhope|Daphne|Robertsdale|Silverhill|Loxley|Summerdale|Elberta|Lillian|Stockton|Point Clear|Magnolia Springs)\b", text, re.I)
+    town = town.group(1).title() if town else None
+    # The town printed in the notice wins over the parcel layer's planning area.
+    area = TOWN_ZIP.get(r.get("zip")) or (town if town else p["area"] if p else None)
+    if area not in CORE:
+        area = "Foley / Elberta" if (town in ("Foley", "Elberta", "Lillian") or (p and not town)) else "Rest of Baldwin County"
+    building = basis == "Building"
+    known = bool(p and not building and owner_is(r["_who"], p["owner"]))
+    prop = None
+    if p:
+        # No owner name leaves this function. The mailing address is kept only when the roll still shows the borrower.
+        keep = ("layer", "pin", "pid", "site", "area", "subdivision", "acres", "flood", "lon", "lat", "homestead", "value")
+        prop = {k: p.get(k) for k in keep}
+        prop["area"] = area
+        if building:
+            prop.update({"pin": None, "pid": None, "value": None, "acres": None, "homestead": None})
+        prop.update({"mail": p["mail"], "mailCity": p["mailCity"], "mailState": p["mailState"], "mailZip": p["mailZip"]} if known
+                    else {"mail": [], "mailCity": "", "mailState": "", "mailZip": ""})
+    site = (p or {}).get("site") or ""
+    same = known and street_key(site) and any(street_key(m) == street_key(site) for m in p["mail"])
+    legal = re.sub(r"(?<=[A-Z])- (?=[A-Z])", "", r.get("legal") or "")
+    return {
+        "leadType": "foreclosure", "id": r["id"], "caseNo": None, "kind": r["lienType"], "opened": r["firstSeen"], "openedBasis": "First seen in print",
+        "saleDate": r.get("saleDate"), "printedSaleDate": r.get("printedSaleDate"), "saleDateUnclear": r["saleDateUnclear"], "postponed": r["postponed"],
+        "address": r.get("address"), "town": town or (area if area in CORE else None), "area": area, "legalText": legal[:260], "lender": r.get("lender"),
+        "seenIn": r["seenIn"], "matchConfidence": basis, "rollMatchesBorrower": known, "property": prop,
+        "matches": [prop] if prop else [], "ownerOccupied": bool(same), "ownerOutOfState": bool(known and p["mailState"] in STATES and p["mailState"] != "AL"),
+        "propertyType": ("Manufactured home" if re.search(r"MOBILE\s+HOME|MANUFACTURED\s+HOME", legal.upper()) else "Condo" if re.search(r"CONDO", legal.upper()) or (p and ptype(p) == "Condo") else ptype(p) if p and not building else None),
+        "daysToSale": (dt.date.fromisoformat(r["saleDate"]) - as_of).days if r.get("saleDate") else None,
+    }
+
+
 # ---------------------------------------------------------------- property type
 def ptype(p):
-    s = " ".join([p.get("subdivision", ""), p.get("legal", ""), p.get("site", "")]).upper()
+    # Gulf Shores legal text says "UNIT 2" for a subdivision's second section, so it is not a condo signal.
+    s = " ".join([p.get("subdivision", ""), "" if p["layer"].startswith("Gulf") else p.get("legal", ""), p.get("site", "")]).upper()
     if re.search(r"CONDO|\bUNIT\s*[0-9A-Z]+\b|#\s*\d|\bAPT\b", s):
         return "Condo"
     if "MANUF" in (p.get("improvements") or "").upper():
@@ -535,12 +680,57 @@ RULES = [
         {"id": "attorney", "pts": 3, "label": "Estate attorney named with an address"}]},
 ]
 GRADES = [
-    {"grade": "A", "min": 70, "meaning": "Beach property, strong sell signals. Contact this week."},
+    {"grade": "A", "min": 70, "meaning": "Beach property with strong sell signals and time to act. Contact this week."},
     {"grade": "B", "min": 55, "meaning": "Beach property with fewer signals. Send the letter."},
-    {"grade": "C", "min": 40, "meaning": "Weak or partial property match. Verify the parcel first."},
-    {"grade": "D", "min": 0, "meaning": "No beach property found. Kept for reference."},
+    {"grade": "C", "min": 40, "meaning": "Weak property match, a foreclosure outside the beach towns, or a sale within a week. Verify first."},
+    {"grade": "D", "min": 0, "meaning": "No beach property found, a foreclosure too far away, or a sale date already passed. Kept for reference."},
 ]
-RULE_BY_ID = {r["id"]: (f["factor"], r) for f in RULES for r in f["rules"]}
+# Foreclosure notices are scored on their own table: the questions are different.
+FC_RULES = [
+    {"factor": "Location", "why": "The client lists in the beach towns.", "rules": [
+        {"id": "f_core", "pts": 35, "label": "Gulf Shores, Orange Beach or Fort Morgan", "detail": "From the notice's address or the matched parcel"},
+        {"id": "f_south", "pts": 15, "label": "Foley, Elberta or Lillian", "detail": "Next to the beach towns"},
+        {"id": "f_rest", "pts": 5, "label": "Rest of Baldwin County", "detail": "Shown for completeness, never above grade C"}]},
+    {"factor": "Time before the sale", "why": "A home needs time to be listed and sold before the auction, so more time scores higher. Counted on the day you open the page.", "rules": [
+        {"id": "f_t30", "pts": 25, "label": "30 or more days to the sale"},
+        {"id": "f_t14", "pts": 18, "label": "14 to 29 days to the sale"},
+        {"id": "f_t7", "pts": 8, "label": "7 to 13 days to the sale"},
+        {"id": "f_t0", "pts": 0, "label": "Under 7 days to the sale", "detail": "Usually too late to list"},
+        {"id": "f_tq", "pts": 4, "label": "Sale date not readable in print", "detail": "Check the notice before writing"}]},
+    {"factor": "Property found", "why": "A confirmed parcel means a mailing address and a value to work from.", "rules": [
+        {"id": "f_parcel", "pts": 10, "label": "Matched to one parcel", "detail": "By parcel number, lot or unit, or street address"},
+        {"id": "f_building", "pts": 4, "label": "Building found, unit not resolved"},
+        {"id": "f_noparcel", "pts": 0, "label": "Not in the two city parcel layers"}]},
+    {"factor": "Owner on the roll", "why": "Shows the tax roll is current, so its mailing address can be used.", "rules": [
+        {"id": "f_owner", "pts": 6, "label": "Tax roll owner is the borrower in the notice"}]},
+    {"factor": "Second home", "why": "An out-of-town owner is more likely to sell than to move back in.", "rules": [
+        {"id": "f_oos", "pts": 10, "label": "Tax bill mails out of state"},
+        {"id": "f_other", "pts": 5, "label": "Tax bill mails to a different Alabama address"}]},
+    {"factor": "Value", "why": "More value leaves more room for a sale to pay off the loan.", "rules": [
+        {"id": "f_v750", "pts": 10, "label": "Appraised $750K or more"},
+        {"id": "f_v400", "pts": 8, "label": "Appraised $400K-750K"},
+        {"id": "f_v200", "pts": 5, "label": "Appraised $200K-400K"},
+        {"id": "f_vlow", "pts": 1, "label": "Appraised under $200K"}]},
+]
+RULE_BY_ID = {r["id"]: (f["factor"], r) for f in RULES + FC_RULES for r in f["rules"]}
+
+
+def score_foreclosure(l):
+    p, d = l["property"], l["daysToSale"]
+    ids = ["f_core" if l["area"] in CORE else "f_south" if l["area"] == "Foley / Elberta" else "f_rest",
+           "f_tq" if d is None else "f_t30" if d >= 30 else "f_t14" if d >= 14 else "f_t7" if d >= 7 else "f_t0",
+           "f_noparcel" if not p else "f_building" if l["matchConfidence"] == "Building" else "f_parcel"]
+    if l["rollMatchesBorrower"]:
+        ids.append("f_owner")
+        ids += ["f_oos"] if l["ownerOutOfState"] else [] if l["ownerOccupied"] else ["f_other"]
+    v = (p or {}).get("value") or 0
+    if v:
+        ids.append("f_v750" if v >= 750000 else "f_v400" if v >= 400000 else "f_v200" if v >= 200000 else "f_vlow")
+    total = max(0, min(100, sum(RULE_BY_ID[i][1]["pts"] for i in ids)))
+    grade = next(g["grade"] for g in GRADES if total >= g["min"])
+    if (l["area"] not in CORE or (d is not None and d < 7)) and grade in "AB":
+        grade = "C"      # outside the client's market, or no time left to list it
+    return total, grade, ids
 
 
 def score(lead):
@@ -591,7 +781,7 @@ def score(lead):
 
 # ---------------------------------------------------------------- attorney directory
 ATT_FILE = ROOT / "config" / "attorneys.json"
-ATTORNEYS = json.loads(ATT_FILE.read_text()) if ATT_FILE.exists() else {}
+ATTORNEYS = json.loads(ATT_FILE.read_text(encoding="utf-8")) if ATT_FILE.exists() else {}
 
 
 def att_key(name):
@@ -612,19 +802,26 @@ def enrich_attorney(a):
 # ---------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--as-of", default=dt.date.today().isoformat())
+    # today on the Alabama coast, not on this computer
+    ap.add_argument("--as-of", default=(dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=6)).date().isoformat())
+    ap.add_argument("--from", dest="start", help=f"first day of the window (default: {WINDOW_DAYS} days before --as-of)")
     a = ap.parse_args()
     as_of = dt.date.fromisoformat(a.as_of)
-    start = as_of - dt.timedelta(days=WINDOW_DAYS)
+    start = dt.date.fromisoformat(a.start) if a.start else as_of - dt.timedelta(days=WINDOW_DAYS)
 
-    editions = json.loads((ROOT / "config" / "editions.json").read_text())
+    editions = json.loads((ROOT / "config" / "editions.json").read_text(encoding="utf-8"))
     notices = {}
     ed_stats = []
+    printed, texts, divorces = [], [], 0
     for ed in editions:
         text = pdf_text(ed["url"])
         found = parse_notices(text, ed)
-        ed_stats.append({**ed, "estateNotices": len(found)})
-        print(f"{ed['date']} {ed['paper']}: {len(found)} estate notices")
+        sales = fc.printings(text, ed, page_of)
+        printed += sales
+        texts.append((ed["date"], text))
+        divorces += len(re.findall(r"(?:complaint|petition|action|suit)\s+for\s+(?:a\s+)?divorce|\bDR-\d{4}-\d{4,}", text, re.I))
+        ed_stats.append({**ed, "estateNotices": len(found), "saleNotices": len(sales)})
+        print(f"{ed['date']} {ed['paper']}: {len(found)} estate, {len(sales)} foreclosure notices")
         for n in found:
             prev = notices.get(n["caseNo"])
             if prev:
@@ -657,7 +854,7 @@ def main():
         if best_conf == "Initial" and best["area"] not in ("Orange Beach", "Gulf Shores", "Fort Morgan"):
             hits, best, best_conf = [], None, None
         lead = {
-            "id": n["caseNo"], "caseNo": n["caseNo"], "decedent": n["decedent"], "kind": n.get("kind"),
+            "leadType": "probate", "id": n["caseNo"], "caseNo": n["caseNo"], "decedent": n["decedent"], "kind": n.get("kind"),
             "opened": opened, "openedBasis": "Letters granted" if n.get("lettersDate") else "Petition filed" if n.get("filedDate") else "First published",
             "filedDate": n.get("filedDate"), "petitioners": n.get("petitioners", []), "petitionerRelation": n.get("petitionerRelation"),
             "lettersDate": n.get("lettersDate"), "runDates": n.get("runDates", []), "hearing": n.get("hearing"),
@@ -668,7 +865,7 @@ def main():
             "matches": [{"confidence": c, **p} for c, p in hits[:6] if c == best_conf or c != "Initial"],
         }
         if best:
-            same = best["mail"] and best["site"] and best["site"].split()[0] in " ".join(best["mail"]) and best["site"].split()[-1] in " ".join(best["mail"])
+            same = street_key(best["site"]) and any(street_key(m) == street_key(best["site"]) for m in best["mail"])
             lead["ownerOccupied"] = bool(same)
             lead["ownerOutOfState"] = bool(best["mailState"] and best["mailState"] in STATES and best["mailState"] != "AL")
             lead["propertyType"] = ptype(best)
@@ -676,6 +873,24 @@ def main():
             lead["ownerOccupied"] = lead["ownerOutOfState"] = False
             lead["propertyType"] = None
         lead["score"], lead["grade"], lead["ruleIds"] = score(lead)
+        leads.append(lead)
+
+    # Foreclosure sales still ahead, or whose date the print cut off
+    sales = fc.repair_dates(fc.combine(printed), texts, as_of.isoformat())
+    dropped = {"passed": 0, "passedBeach": 0, "noProperty": 0, "stale": 0}
+    for r in sales:
+        if not (r.get("address") or r.get("legal")):
+            dropped["noProperty"] += 1
+            continue
+        lead = foreclosure_lead(r, parcels, as_of)
+        if lead["daysToSale"] is not None and lead["daysToSale"] < 0:
+            dropped["passed"] += 1
+            dropped["passedBeach"] += lead["area"] in CORE
+            continue
+        if lead["saleDate"] is None and (as_of - dt.date.fromisoformat(r["lastSeen"])).days >= 14:
+            dropped["stale"] += 1       # no readable date, and the paper stopped running it weeks ago
+            continue
+        lead["score"], lead["grade"], lead["ruleIds"] = score_foreclosure(lead)
         leads.append(lead)
 
     leads.sort(key=lambda l: (-l["score"], l["opened"]))
@@ -686,10 +901,15 @@ def main():
              "endpoint": "beta.creativecirclecdn.com/gulfcoast/files/*.pdf (weekly e-edition legal pages)",
              "coverage": "All Baldwin County Probate Court estate notices published in the four papers",
              "asOf": f"Issues {min(e['date'] for e in editions)} to {max(e['date'] for e in editions)}", "count": f"{len(notices)} notices"},
+            {"name": "Foreclosure sale notices", "role": "Sale date and postponements, property address or legal description, lender",
+             "publisher": "Gulf Coast Media (same four papers)", "home": "https://gulfcoastmedia.com/eeditions/",
+             "endpoint": "beta.creativecirclecdn.com/gulfcoast/files/*.pdf (weekly e-edition legal pages)",
+             "coverage": "Mortgage, vendor's lien and owners' association foreclosure sales printed in the four papers",
+             "asOf": f"Issues {min(e['date'] for e in editions)} to {max(e['date'] for e in editions)}", "count": f"{len(sales)} notices"},
             {"name": "Gulf Shores parcels", "role": "Owner name, tax mailing address, appraised value, subdivision, flood zone",
              "publisher": "City of Gulf Shores GIS (Baldwin County Revenue Commission roll)", "home": "https://gulfshoresal.gov/",
              "endpoint": "services2.arcgis.com/d53H8HWVL7iicQLS/arcgis/rest/services/Parcels_GS/FeatureServer/0",
-             "coverage": "Gulf Shores, Fort Morgan and the Gulf Shores planning area", "asOf": "Roll updated Dec 2026",
+             "coverage": "Gulf Shores, Fort Morgan and the Gulf Shores planning area", "asOf": "2026 roll, layer last edited May 2026",
              "count": f"{sum(1 for p in parcels if p['layer'].startswith('Gulf')):,} parcels"},
             {"name": "Orange Beach parcels", "role": "Owner name, tax mailing address, appraised value, homestead code, legal description",
              "publisher": "City of Orange Beach GIS (Baldwin County Revenue Commission roll)", "home": "https://www.orangebeachal.gov/",
@@ -702,6 +922,12 @@ def main():
              "count": f"{len(ATTORNEYS)} attorneys"},
         ],
         "notUsed": [
+            {"name": "Divorce filings: Alacourt", "home": "https://v2.alacourt.com/",
+             "why": f"Alabama's court record service is paid, and its agreement forbids commercial use and pulling cases in bulk. The newspapers were searched too: {divorces or 'no'} divorce notices in the {len(editions)} issues read.",
+             "use": "The Circuit Clerk in Bay Minette can answer a question about one case. A family law attorney referral is the practical route to these sellers."},
+            {"name": "Bank-owned and auction listings (HUD Homestore, HomePath, Auction.com, Xome)", "home": "https://www.hudhomestore.gov/",
+             "why": "These list homes after the owner has lost them, or their rules do not allow automated reading.",
+             "use": "Worth a manual look for buyers, not for listing leads."},
             {"name": "Baldwin County Probate Court case inquiry (DuProcess)", "home": "https://probatecourt.baldwincountyal.gov/DuProcessCourtInquiry",
              "why": "Behind a Cloudflare human-verification check, so it cannot be read automatically.",
              "use": "Look up a case number from this dashboard to see the docket and filings."},
@@ -712,17 +938,20 @@ def main():
              "why": "The county's map service requires a token, so the city parcel layers are used instead.",
              "use": "Open the parcel viewer to confirm owner, deed and sale history before writing."},
             {"name": "Gulf Coast Media obituaries", "home": "https://gulfcoastmedia.com/obituaries/",
-             "why": "Checked as an early, pre-probate signal: 3 obituaries ran in the window (Ledlow, Warriner, Thomas) and none named an owner of a beach-area parcel.",
+             "why": "Checked as an early, pre-probate signal: 3 obituaries ran in the first window and none named an owner of a beach-area parcel.",
              "use": "Worth a weekly glance; an obituary often comes weeks before the estate notice."},
         ],
         "generatedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-        "asOf": as_of.isoformat(), "windowStart": start.isoformat(), "windowDays": WINDOW_DAYS,
-        "editions": ed_stats, "noticesParsed": len(notices), "rules": RULES, "grades": GRADES,
+        "asOf": as_of.isoformat(), "windowStart": start.isoformat(), "windowDays": (as_of - start).days, "dropped": dropped, "salesParsed": len(sales),
+        "editions": ed_stats, "noticesParsed": len(notices), "rules": RULES, "fcRules": FC_RULES, "grades": GRADES,
         "parcels": {"gulfShores": sum(1 for p in parcels if p["layer"].startswith("Gulf")),
                     "orangeBeach": sum(1 for p in parcels if p["layer"].startswith("Orange"))},
     }
-    (ROOT / "data" / "leads.json").write_text(json.dumps({"meta": meta, "leads": leads}, indent=1))
-    print(f"{len(leads)} estates in window, {sum(1 for l in leads if l['property'])} matched to a parcel -> data/leads.json")
+    (ROOT / "data" / "leads.json").write_text(json.dumps({"meta": meta, "leads": leads}, indent=1), encoding="utf-8")
+    for t in ("probate", "foreclosure"):
+        ls = [l for l in leads if l["leadType"] == t]
+        print(f"{t}: {len(ls)} leads, {sum(1 for l in ls if l['property'])} matched, grades " + " ".join(f"{g}{sum(l['grade'] == g for l in ls)}" for g in "ABCD"))
+    print("left out:", dropped, "| divorce notices found:", divorces)
 
 
 if __name__ == "__main__":
